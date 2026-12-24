@@ -1,73 +1,165 @@
+import { useRef } from 'react';
+import { motion, useScroll, useTransform } from 'framer-motion';
+import { FaBookOpen, FaGlobeAmericas, FaHeart, FaMapMarkerAlt } from 'react-icons/fa';
+import { resolveAssetUrl } from '../lib/api';
+import { RevealBlock, SectionHeader } from './motion/MotionPrimitives';
 
-import React from "react";
-import HeroImage from "../assets/papunphoto.jpg";
+export default function About({ profile, section, index = '01' }) {
+  const imageWrapRef = useRef(null);
+  const { scrollYProgress } = useScroll({
+    target: imageWrapRef,
+    offset: ['start end', 'end start'],
+  });
+  const imgY = useTransform(scrollYProgress, [0, 1], ['-4%', '4%']);
 
-const About = () => {
+  if (!profile) return null;
+  const paragraphs = Array.isArray(profile.aboutParagraphs) ? profile.aboutParagraphs : [];
+  const aboutImg = resolveAssetUrl(profile.aboutImageUrl || profile.heroImageUrl);
+
   return (
-    <section className="bg-gradient-to-b from-gray-900 to-black text-white py-20" id="about">
-      <div className="container mx-auto px-8 md:px-16 lg:px-24">
-        <h2 className="text-4xl font-extrabold text-center mb-12 text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-blue-500">
-          About Me
-        </h2>
-        <div className="flex flex-col md:flex-row items-center gap-12">
-          {/* Left Section: Image */}
-          <div className="flex-shrink-0">
-            <img
-              src={HeroImage}
-              alt="Papun Pal"
-              className="w-80 h-96 rounded-2xl object-cover shadow-lg hover:scale-105 transform transition-transform duration-300"
-            />
-          </div>
+    <section id="about" className="relative py-24 sm:py-32">
+      <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-12">
+        <SectionHeader
+          index={index}
+          eyebrow={section?.eyebrow || 'Profile'}
+          title={section?.title || 'About Me'}
+          subtitle={section?.subtitle}
+        />
 
-          {/* Right Section: Content */}
-          <div className="flex-1 text-gray-300">
-            <p className="text-lg leading-relaxed mb-6">
-              Hello! My name is <span className="text-green-400 font-bold">Papun pal</span>, and I’m from <span className="text-blue-400 font-bold">Garhbeta</span>, a small town in the <span className="font-bold text-blue-400">Paschim Medinipur</span> district of <span className="text-green-400"> West Bengal</span>.I was born on <span className="font-bold text-green-400">August 25, 2001</span>, in Bishnupur, Bankura. I am currently a <span className="font-bold text-blue-400">B.Tech 4th-year Computer Science and Engineering (CSE) student</span> at the Budge Budge Institute of Technology.
-            </p>
-            <p className="text-lg leading-relaxed mb-6">
-              From a young age, I’ve been fascinated by computers, which inspired me to pursue a career in technology. I started my educational journey at <span className="text-blue-400">Bankati Primary School</span> and completed my high school at <span className="text-green-400">Shyamnagar Sri Ram Krishna Vidyamandir</span>.
-            </p>
-            <p className="text-lg leading-relaxed mb-6">
-              Currently, I am sharpening my skills in programming and web development, aiming to become a skilled <span className="text-blue-400 font-bold">Software Engineer</span> and <span className="text-green-400 font-bold">Web Developer</span>. Here's an overview of my skillset:
-            </p>
-            <div className="bg-gray-800 p-6 rounded-lg shadow-md">
-              <h3 className="text-xl font-bold text-green-400 mb-4">Technical Skills:</h3>
-              <p className="mb-2">Java, SQL, JavaScript, HTML5, CSS, React.js, Node.js, Express.js, Bootstrap, Tailwind CSS.</p>
-              <h3 className="text-xl font-bold text-green-400 mb-4">Developer Tools:</h3>
-              <p className="mb-2">VS Code, IntelliJ IDEA Ultimate.</p>
-              <h3 className="text-xl font-bold text-green-400 mb-4">Coursework:</h3>
-              <p>OOP Concepts, DBMS, Data Structures, Web Development.</p>
+        <div className="grid items-start gap-12 lg:grid-cols-12 lg:gap-16">
+          {/* Asymmetrical Editorial Portrait Column */}
+          <RevealBlock className="lg:sticky lg:top-28 lg:col-span-5">
+            <div ref={imageWrapRef} className="relative mx-auto max-w-md lg:mx-0">
+              {/* Background editorial frame accent */}
+              <div
+                aria-hidden="true"
+                className="absolute -left-3 -top-3 bottom-6 right-6 rounded-[2rem] border border-cyan-400/20"
+              />
+
+              <div className="studio-surface relative overflow-hidden rounded-[2rem] p-2.5">
+                <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[1.5rem] bg-[#0a101d]">
+                  {aboutImg ? (
+                    <motion.img
+                      style={{ y: imgY, scale: 1.09 }}
+                      src={aboutImg}
+                      alt={`${profile.fullName} portrait`}
+                      className="h-full w-full object-cover object-top"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center font-serif-editorial text-5xl italic text-slate-500">
+                      {profile.fullName?.slice(0, 1) || 'P'}
+                    </div>
+                  )}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#04070d]/80 via-transparent to-transparent"
+                  />
+
+                  {(profile.location || profile.availabilityBadge) && (
+                    <div className="absolute inset-x-4 bottom-4 space-y-2 rounded-2xl border border-white/15 bg-black/60 px-4 py-3 backdrop-blur-xl">
+                      {profile.location && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-2 text-xs font-medium text-white">
+                            <FaMapMarkerAlt aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0 text-[#f3d299]" />
+                            {profile.location}
+                          </span>
+                          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-300/80">
+                            Current Base
+                          </span>
+                        </div>
+                      )}
+                      {profile.availabilityBadge && (
+                        <div className="flex items-center gap-2 border-t border-white/10 pt-2 text-[11px] font-medium text-emerald-200">
+                          <FaGlobeAmericas
+                            aria-hidden="true"
+                            className="h-3 w-3 flex-shrink-0 text-cyan-300 animate-spin-slow"
+                          />
+                          <span>{profile.availabilityBadge}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
-            <p className="text-lg leading-relaxed mt-6">
-              Beyond coding, I enjoy solving challenges on <span className="text-blue-400 font-bold">GeeksforGeeks</span> and <span className="text-green-400 font-bold">LeetCode</span>, and exploring my creative side through <span className="text-blue-400 font-bold">cooking</span>.
-            </p>
-          </div>
-        </div>
+          </RevealBlock>
 
-        {/* Stats Section */}
-        <div className="mt-16 grid grid-cols-1 sm:grid-cols-3 gap-6 text-center">
-          <div>
-            <h3 className="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-blue-500">
-              4+
-            </h3>
-            <p className="text-gray-400 mt-2">Years of Learning</p>
-          </div>
-          <div>
-            <h3 className="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-blue-500">
-              10+
-            </h3>
-            <p className="text-gray-400 mt-2">Projects Completed</p>
-          </div>
-          <div>
-            <h3 className="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-blue-500">
-              20+
-            </h3>
-            <p className="text-gray-400 mt-2">Certificates Achieved</p>
+          {/* Editorial Narrative Column */}
+          <div className="lg:col-span-7">
+            <RevealBlock delay={0.08}>
+              {profile.shortBio && (
+                <p className="font-serif-editorial text-3xl italic leading-[1.22] text-slate-100 sm:text-4xl lg:text-[42px]">
+                  &ldquo;{profile.shortBio}&rdquo;
+                </p>
+              )}
+            </RevealBlock>
+
+            <RevealBlock delay={0.14}>
+              <div className="mt-9 space-y-6 text-base leading-[1.82] text-slate-300/95 sm:text-[17px]">
+                {paragraphs.map((para, i) => (
+                  <p key={i} className={i === 0 ? 'editorial-dropcap' : ''}>
+                    {para}
+                  </p>
+                ))}
+              </div>
+            </RevealBlock>
+
+            {/* Open Hairline Metadata Rows (no boxy cards) */}
+            {(profile.coursework || profile.interests || profile.email) && (
+              <RevealBlock delay={0.2}>
+                <div className="mt-12 divide-y divide-white/[0.09] border-y border-white/[0.09]">
+                  {(profile.location || profile.availabilityBadge) && (
+                    <div className="grid gap-3 py-6 sm:grid-cols-12 sm:items-start">
+                      <div className="flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-emerald-300 sm:col-span-4">
+                        <FaGlobeAmericas aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0" />
+                        <span>Location &amp; Mobility</span>
+                      </div>
+                      <p className="text-sm leading-relaxed text-slate-200 sm:col-span-8 sm:text-[15px]">
+                        {profile.location && (
+                          <span className="font-medium text-white">{profile.location}</span>
+                        )}
+                        {profile.location && profile.availabilityBadge && (
+                          <span className="mx-2 text-white/30">•</span>
+                        )}
+                        {profile.availabilityBadge && (
+                          <span className="text-emerald-200">{profile.availabilityBadge}</span>
+                        )}
+                        <span className="mt-1 block text-xs text-slate-400">
+                          Originally from West Bengal, India — open to opportunities across India and internationally.
+                        </span>
+                      </p>
+                    </div>
+                  )}
+
+                  {profile.coursework && (
+                    <div className="grid gap-3 py-6 sm:grid-cols-12 sm:items-start">
+                      <div className="flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-cyan-300 sm:col-span-4">
+                        <FaBookOpen className="h-3.5 w-3.5 flex-shrink-0" />
+                        <span>Foundations</span>
+                      </div>
+                      <p className="text-sm leading-relaxed text-slate-200 sm:col-span-8 sm:text-[15px]">
+                        {profile.coursework}
+                      </p>
+                    </div>
+                  )}
+
+                  {profile.interests && (
+                    <div className="grid gap-3 py-6 sm:grid-cols-12 sm:items-start">
+                      <div className="flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-[#f3d299] sm:col-span-4">
+                        <FaHeart className="h-3.5 w-3.5 flex-shrink-0" />
+                        <span>Beyond Code</span>
+                      </div>
+                      <p className="text-sm leading-relaxed text-slate-200 sm:col-span-8 sm:text-[15px]">
+                        {profile.interests}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </RevealBlock>
+            )}
           </div>
         </div>
       </div>
     </section>
   );
-};
-
-export default About;
+}
