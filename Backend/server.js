@@ -1,46 +1,135 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const express = require('express');
-const nodemailer = require('nodemailer');
-const bodyParser = require('body-parser');
 const cors = require('cors');
-require('dotenv').config();  // Import dotenv and load environment variables
+const helmet = require('helmet');
+const cookieParser = require('cookie-parser');
+
+const env = require('./src/config/env');
+const { runMigrations } = require('./src/db/migrate');
+const { seedPortfolio } = require('./src/db/seed');
+const { getDb, closeDb } = require('./src/db');
+const { csrfOriginGuard } = require('./src/middleware/auth');
+const { errorHandler } = require('./src/middleware/errorHandler');
+const { contactRateLimiter } = require('./src/middleware/rateLimit');
+const { storageService } = require('./src/services/storageService');
+const authRoutes = require('./src/routes/authRoutes');
+const { publicRouter, handleContactSubmission } = require('./src/routes/publicRoutes');
+const adminRoutes = require('./src/routes/adminRoutes');
+const uploadRoutes = require('./src/routes/uploadRoutes');
 
 const app = express();
-const port = process.env.PORT || 5000;
+app.set('trust proxy', 1);
 
-// Middleware to parse JSON data from form
-app.use(bodyParser.json());
-app.use(cors());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
 
-// Create a transporter object to send emails using your email service (e.g., Gmail)
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: 'papunpal100@gmail.com',  // Use the EMAIL_USER variable from the .env file
-    pass: process.env.EMAIL_PASS   // Use the EMAIL_PASS variable from the .env file
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      const normalized = origin.replace(/\/+$/, '');
+      if (env.allowedOrigins.includes(normalized)) return callback(null, true);
+      const err = new Error('Origin not allowed by CORS');
+      err.status = 403;
+      return callback(err);
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  })
+);
+
+app.use(cookieParser());
+app.use(express.json({ limit: '1mb' }));
+app.use(csrfOriginGuard);
+
+// Health check (also runs a lightweight DB ping to keep Supabase free-tier active when monitored)
+app.get('/api/health', async (_req, res) => {
+  try {
+    await getDb().get('SELECT 1 AS ok');
+    res.json({ ok: true, dbClient: env.dbClient, storageDriver: env.storageDriver });
+  } catch (err) {
+    res.status(503).json({
+      ok: false,
+      dbClient: env.dbClient,
+      storageDriver: env.storageDriver,
+      error: 'Database unavailable',
+    });
   }
 });
 
-// Define a POST route to handle form submissions
-app.post('/send-email', (req, res) => {
-  const { name, email, message } = req.body;
+// Safe static media serving for local driver (and backwards compatibility for /uploads/* URLs)
+app.get('/uploads/:filename', (req, res) => {
+  const safePath = storageService.resolveSafePath(req.params.filename);
+  if (!safePath || !fs.existsSync(safePath)) {
+    return res.status(404).json({ error: 'File not found.' });
+  }
 
-  const mailOptions = {
-    from: process.env.EMAIL_USER, // Use the EMAIL_USER variable from the .env file
-    to: 'papunpal100@gmail.com',  // Recipient email (where you want the form submission to go)
-    subject: 'New Message from Contact Form',
-    text: `Name: ${name}\nEmail: ${email}\nMessage: ${message}`
-  };
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
 
-  transporter.sendMail(mailOptions, (error, info) => {
-    if (error) {
-      return res.status(500).send('Error sending email');
-    } else {
-      return res.status(200).send('Message sent successfully');
-    }
-  });
+  if (req.query.download === '1') {
+    const ext = path.extname(safePath);
+    const rawName = typeof req.query.name === 'string' ? req.query.name : `download${ext}`;
+    const cleanName = path.basename(rawName).replace(/[^a-zA-Z0-9._ -]/g, '_');
+    return res.download(safePath, cleanName);
+  }
+  return res.sendFile(safePath);
 });
 
-// Start the server
-app.listen(port, () => {
-  console.log(`Server running at http://localhost:${port}`);
+// API routes
+app.use('/api/auth', authRoutes);
+app.use('/api/admin/uploads', uploadRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api', publicRouter);
+
+// Backwards-compatible legacy contact endpoint
+app.post('/send-email', contactRateLimiter, handleContactSubmission);
+
+// Serve built frontend in production if present
+const frontendDist = path.resolve(env.backendRoot, '../Frontend/dist');
+if (env.isProd && fs.existsSync(frontendDist)) {
+  app.use(express.static(frontendDist));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) return next();
+    res.sendFile(path.join(frontendDist, 'index.html'));
+  });
+}
+
+app.use((req, res) => {
+  res.status(404).json({ error: `Route not found: ${req.method} ${req.path}` });
+});
+
+app.use(errorHandler);
+
+async function start() {
+  // Ensure schema exists and initial portfolio content is seeded idempotently
+  await runMigrations();
+  await seedPortfolio();
+
+  const server = app.listen(env.port, () => {
+    console.log(`Portfolio API running at http://localhost:${env.port}`);
+    console.log(`Database client: ${env.dbClient} | Storage driver: ${env.storageDriver}`);
+    console.log(`Allowed frontend origins: ${env.allowedOrigins.join(', ')}`);
+  });
+
+  function shutdown() {
+    server.close(async () => {
+      await closeDb();
+      process.exit(0);
+    });
+  }
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+start().catch(async (err) => {
+  console.error('[server] Failed to start:', err.message);
+  await closeDb();
+  process.exit(1);
 });
