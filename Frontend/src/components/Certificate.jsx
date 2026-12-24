@@ -65,6 +65,8 @@ export default function Certificates({ certificates = [], section, index = '05' 
                       <img
                         src={fileUrl}
                         alt={cert.title}
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                       />
                     ) : (

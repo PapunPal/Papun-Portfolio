@@ -1,4 +1,5 @@
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+const DEFAULT_TIMEOUT_MS = 45000;
 
 export function resolveAssetUrl(url) {
   if (!url) return '';
@@ -8,33 +9,83 @@ export function resolveAssetUrl(url) {
   return `${API_BASE}${url.startsWith('/') ? '' : '/'}${url}`;
 }
 
-export async function apiFetch(path, { method = 'GET', body, headers = {}, signal } = {}) {
+export async function apiFetch(
+  path,
+  { method = 'GET', body, headers = {}, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = {}
+) {
   const isFormData = body instanceof FormData;
-  const response = await fetch(`${API_BASE}${path}`, {
-    method,
-    credentials: 'include',
-    signal,
-    headers: {
-      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-      'X-Requested-With': 'XMLHttpRequest',
-      ...headers,
-    },
-    body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
-  });
+  const controller = new AbortController();
+  let timedOut = false;
 
-  const contentType = response.headers.get('content-type') || '';
-  const data = contentType.includes('application/json') ? await response.json() : null;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
 
-  if (!response.ok) {
-    const message = data?.error || `Request failed (${response.status})`;
-    const err = new Error(message);
-    err.status = response.status;
-    err.details = data?.details;
-    err.data = data;
-    throw err;
+  const forwardAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort();
+    } else {
+      signal.addEventListener('abort', forwardAbort, { once: true });
+    }
   }
 
-  return data;
+  try {
+    const response = await fetch(`${API_BASE}${path}`, {
+      method,
+      credentials: 'include',
+      signal: controller.signal,
+      headers: {
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+        'X-Requested-With': 'XMLHttpRequest',
+        ...headers,
+      },
+      body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
+    });
+
+    const contentType = response.headers.get('content-type') || '';
+    const data = contentType.includes('application/json') ? await response.json() : null;
+
+    if (!response.ok) {
+      let message = data?.error;
+      if (!message) {
+        if ([502, 503, 504].includes(response.status)) {
+          message = 'Server is waking up or temporarily unavailable. Please try again in a moment.';
+        } else {
+          message = `Request failed (${response.status})`;
+        }
+      }
+      const err = new Error(message);
+      err.status = response.status;
+      err.details = data?.details;
+      err.data = data;
+      throw err;
+    }
+
+    return data;
+  } catch (err) {
+    if (timedOut) {
+      const timeoutErr = new Error(
+        'Request timed out. The server may be waking up — please try again.'
+      );
+      timeoutErr.code = 'ETIMEDOUT';
+      throw timeoutErr;
+    }
+    if (err instanceof TypeError && /fetch/i.test(err.message)) {
+      const networkErr = new Error(
+        'Unable to reach the API server. Please check your connection and try again.'
+      );
+      networkErr.code = 'ENETWORK';
+      throw networkErr;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (signal) {
+      signal.removeEventListener('abort', forwardAbort);
+    }
+  }
 }
 
 export const portfolioApi = {
@@ -81,7 +132,7 @@ export const adminApi = {
     const fd = new FormData();
     fd.append('file', file);
     fd.append('purpose', purpose);
-    return apiFetch('/api/admin/uploads', { method: 'POST', body: fd });
+    return apiFetch('/api/admin/uploads', { method: 'POST', body: fd, timeoutMs: 60000 });
   },
   deleteUpload: (id) => apiFetch(`/api/admin/uploads/${id}`, { method: 'DELETE' }),
 };

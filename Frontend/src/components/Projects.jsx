@@ -52,6 +52,8 @@ function FeaturedShowcaseRow({ project, rowIndex, onOpen }) {
                 <img
                   src={imgUrl}
                   alt={project.title}
+                  loading="lazy"
+                  decoding="async"
                   className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
                 />
               ) : (
@@ -326,6 +328,8 @@ export default function Projects({ projects = [], section, index = '03' }) {
                           <img
                             src={imgUrl}
                             alt={project.title}
+                            loading="lazy"
+                            decoding="async"
                             className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                           />
                         ) : (

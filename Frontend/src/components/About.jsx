@@ -43,6 +43,8 @@ export default function About({ profile, section, index = '01' }) {
                       style={{ y: imgY, scale: 1.09 }}
                       src={aboutImg}
                       alt={`${profile.fullName} portrait`}
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover object-top"
                     />
                   ) : (

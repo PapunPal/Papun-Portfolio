@@ -87,6 +87,8 @@ export default function Highlights({
                       <img
                         src={resolveAssetUrl(t.avatarUrl)}
                         alt={t.authorName}
+                        loading="lazy"
+                        decoding="async"
                         className="h-12 w-12 rounded-full border border-white/15 object-cover"
                       />
                     ) : (
